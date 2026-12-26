@@ -340,9 +340,12 @@ contratada de la compañía. Catálogo completo: [`permissions-catalog.md`](perm
   ahogaba a estas últimas).
 - **Días bloqueados** (`/reservations/date-blocks`, mismo permiso que Reservas; botón «Días
   bloqueados» junto a «Calendario» en el listado y junto a «Nueva reserva» en el calendario):
-  noches que la compañía no ofrece (31 de diciembre, mantenimiento…), de fecha inicio a fecha fin
-  **ambas incluidas**, para una unidad o para «Todas las unidades». Lista con editar y eliminar
-  (con confirmación) y modal con inicio, fin, unidad y motivo opcional. El backend valida y
+  noches que la compañía no ofrece (31 de diciembre, mantenimiento…), de la primera a la última
+  noche bloqueada **ambas incluidas**, para una unidad o para «Todas las unidades». Lista con
+  editar y eliminar (con confirmación) y modal con primera noche, última noche, unidad y motivo
+  opcional. Como la última fecha también es una noche (quien pone el día en que reabre bloquea
+  esa noche de más), el modal dice mientras se eligen las fechas cuántas noches quedan
+  bloqueadas y cuál es la primera que se vuelve a ofrecer (`blockedNights`). El backend valida y
   responde los errores tal cual; para quien consulta disponibilidad el día sale ocupado, sin
   distinguir bloqueo de reserva (el motivo es interno). El calendario del panel sí los distingue:
   celda con rayas rosadas, borde de peligro y candado con el motivo (title al pasar, modal al

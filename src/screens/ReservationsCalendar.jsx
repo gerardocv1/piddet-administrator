@@ -207,7 +207,7 @@ function BlockModal({ block, onClose, onManage }) {
         <Button variant="primary" icon="fas fa-lock" onClick={onManage}>Administrar bloqueos</Button>
       </>}>
       <div className={t.modalBody}>
-        <div className={t.modalRow}><span className={s.muted}>Fechas</span><span>{formatBlockRange(block.start_date, block.end_date)}</span></div>
+        <div className={t.modalRow}><span className={s.muted}>Noches bloqueadas</span><span>{formatBlockRange(block.start_date, block.end_date)}</span></div>
         <div className={t.modalRow}><span className={s.muted}>Unidad</span>
           {block.rentable_unit_id == null ? <Badge variant="danger">Todas las unidades</Badge> : <strong>{blockUnitLabel(block)}</strong>}
         </div>

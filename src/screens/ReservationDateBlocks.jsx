@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Card, DataTable, Badge, Button, IconButton, Modal, Input, Select, Alert, ConfirmDialog, PageHeader, useToast } from '../components';
 import { api } from '../lib/api.js';
 import { useResource } from '../lib/useResource.js';
-import { formatShortDate, formatStayRange, formatStayRangeShort } from '../lib/dates.js';
+import { addDaysIso, daysBetweenIso, formatDayMonth, formatShortDate, formatStayRange, formatStayRangeShort } from '../lib/dates.js';
 import { useSetPageTitle } from '../lib/pageTitle.jsx';
 import s from './screens.module.css';
 import b from './ReservationDateBlocks.module.css';
@@ -17,6 +17,15 @@ export function formatBlockRange(start, end) {
   if (!end || start === end) return formatShortDate(start);
   if (String(start).slice(0, 4) !== String(end).slice(0, 4)) return formatStayRange(start, end);
   return formatStayRangeShort(start, end);
+}
+
+// Lo que el rango elegido deja de ofrecer. Las dos fechas son noches y ambas cuentan: quien pone
+// como fin el día en que vuelve a recibir huéspedes bloquea también esa noche, y por eso el
+// formulario dice cuántas noches son y cuál es la primera que se vuelve a ofrecer.
+export function blockedNights(start, end) {
+  const span = daysBetweenIso(start, end);
+  if (span == null || span < 0) return null;
+  return { count: span + 1, firstOffered: addDaysIso(end, 1) };
 }
 
 // Mensaje del servidor tal como llega, con el detalle por campo si lo trae (422 de validación).
@@ -62,6 +71,7 @@ export function ReservationDateBlocks() {
     });
   };
   const closeForm = () => { if (!saving) setForm(null); };
+  const nights = form ? blockedNights(form.startDate, form.endDate) : null;
 
   const save = async () => {
     if (!form || saving) return;
@@ -103,7 +113,7 @@ export function ReservationDateBlocks() {
   };
 
   const columns = [
-    { key: 'dates', header: 'Fechas', width: '30%', nowrap: true, render: (r) => formatBlockRange(r.start_date, r.end_date) },
+    { key: 'dates', header: 'Noches bloqueadas', width: '30%', nowrap: true, render: (r) => formatBlockRange(r.start_date, r.end_date) },
     {
       key: 'unit', header: 'Unidad', width: '25%', ellipsis: true,
       render: (r) => (r.applies_to_all || r.rentable_unit_id == null
@@ -154,11 +164,19 @@ export function ReservationDateBlocks() {
         {form && (
           <div className={s.formCol}>
             <div className={s.formGrid}>
-              <Input label="Fecha inicio" type="date" required value={form.startDate}
+              <Input label="Primera noche bloqueada" type="date" required value={form.startDate}
                 onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-              <Input label="Fecha fin" type="date" required value={form.endDate} min={form.startDate || undefined}
+              <Input label="Última noche bloqueada" type="date" required value={form.endDate} min={form.startDate || undefined}
                 onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
             </div>
+            {nights && (
+              <p className={b.summary} role="status">
+                {nights.count === 1
+                  ? <>Se bloquea <strong>1 noche</strong>: la del {formatDayMonth(form.startDate)}.</>
+                  : <>Se bloquean <strong>{nights.count} noches</strong>: {formatBlockRange(form.startDate, form.endDate)}.</>}
+                {' '}La primera noche que se vuelve a ofrecer es la del <strong>{formatDayMonth(nights.firstOffered)}</strong>.
+              </p>
+            )}
             <Select label="Unidad" value={form.unitId}
               onChange={(e) => setForm({ ...form, unitId: e.target.value })}>
               <option value="">{ALL_UNITS_LABEL}</option>
@@ -167,8 +185,9 @@ export function ReservationDateBlocks() {
             <Input label="Motivo (opcional)" placeholder="Ej. Cierre de fin de año" maxLength={255}
               value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
             <p className={`${s.faint} ${b.note}`}>
-              Las dos fechas quedan bloqueadas. El motivo es interno: quien consulte disponibilidad
-              solo verá el día ocupado.
+              Cada fecha es una noche. Si vuelves a recibir huéspedes el día 2, la última noche
+              bloqueada es la del día 1. El motivo es interno: quien consulte disponibilidad solo
+              verá la noche ocupada.
             </p>
             {formError && <Alert tone="danger" onClose={() => setFormError(null)}>{formError}</Alert>}
           </div>

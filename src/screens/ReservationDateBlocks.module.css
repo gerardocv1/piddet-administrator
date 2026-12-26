@@ -1,2 +1,5 @@
 /* Nota bajo los campos del modal de bloqueo (nota de campo de la escalera de mensajes). */
 .note { margin: 0; font-size: var(--text-xs); line-height: 1.4; }
+
+/* Lo que el rango elegido deja de ofrecer, dicho en noches mientras se eligen las fechas. */
+.summary { margin: 0; font-size: var(--text-sm); line-height: 1.4; color: var(--text-body); }
