@@ -42,6 +42,16 @@ export function addDaysIso(value, days) {
   return date.toISOString().slice(0, 10);
 }
 
+// Días de calendario entre dos fechas ISO, sin depender de la zona del navegador:
+// "2026-12-31" → "2027-01-02" = 2. null si alguna no es una fecha.
+export function daysBetweenIso(from, to) {
+  const a = parseDate(from);
+  const b = parseDate(to);
+  if (!a || !b) return null;
+  const dayMs = 24 * 60 * 60 * 1000;
+  return Math.round((Date.UTC(Number(b.year), b.month - 1, b.day) - Date.UTC(Number(a.year), a.month - 1, a.day)) / dayMs);
+}
+
 // Nombre largo del mes (1 = enero) en minúsculas, como se escribe en español dentro de una frase.
 export function monthName(month) {
   return LONG_MONTHS[Number(month) - 1] || '';
