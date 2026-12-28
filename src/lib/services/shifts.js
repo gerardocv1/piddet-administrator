@@ -66,8 +66,9 @@ export const shiftsService = {
 
   // Cierra el turno con su arqueo. El efectivo va de UNA de dos formas, excluyentes (mandar las
   // dos es 422): cash_count: [{ code, quantity }] (las monedas van con `amount`) o cash_amount
-  // (un solo monto total, sin desglosar; queda como renglón `cash_total`). Además
-  // method_count: [{ payment_method, amount }] y notes?. El total contado lo suma el backend a
+  // (un solo monto total, sin desglosar; queda como renglón `cash_total`). Lo no efectivo, igual
+  // de excluyente: method_count: [{ payment_method, amount }] o non_cash_amount (un solo monto
+  // de transferencias). Además notes?. El total contado lo suma el backend a
   // partir del desglose: aquí no se manda `counted_amount`. Devuelve el detalle.
   closeShift: (shiftId, data) => http.post(`${base()}/shifts/${shiftId}/close`, data),
 
