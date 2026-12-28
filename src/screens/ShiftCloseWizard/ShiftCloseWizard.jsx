@@ -13,19 +13,21 @@ const STEPS = [
   { n: 3, label: 'Confirmar' },
 ];
 
-// Modos de entrega del efectivo en el arqueo. Por billetes: cuántos hay de cada denominación
-// (viaja `cash_count`). Monto total: un solo monto, sin desglosar (viaja `cash_amount`). Son
-// excluyentes: al backend solo llega el del modo activo.
+// Modos del arqueo. Por billetes: cuántos hay de cada denominación (viaja `cash_count`) y un
+// monto por cada método de pago (viaja `method_count`). Monto total: dos montos sin desglosar, el
+// efectivo (viaja `cash_amount`) y las transferencias (viaja `non_cash_amount`). Son excluyentes:
+// al backend solo llega lo del modo activo.
 const CASH_MODES = [
   { id: 'denominations', label: 'Por billetes', icon: 'fas fa-money-bill-wave', hint: 'Cuenta cuántos billetes hay de cada denominación; el sistema suma.' },
-  { id: 'total', label: 'Monto total', icon: 'fas fa-sack-dollar', hint: 'Escribe el efectivo que entregas, sin desglosarlo por billetes.' },
+  { id: 'total', label: 'Monto total', icon: 'fas fa-sack-dollar', hint: 'Escribe el efectivo que entregas y el total de transferencias, sin desglosarlos.' },
 ];
 
 // Asistente de cierre de turno (/shifts/:shiftId/close), optimizado para móvil. Paso a paso:
-// 1) Conteo — el arqueo: el efectivo, por billetes (cuántos hay de cada denominación; las monedas
-//    van por monto) o como un solo monto total —el cajero elige; el turno de compras arranca en
-//    monto total porque no maneja caja de ventas—, y cuánto se recibió por cada método de pago
-//    distinto al efectivo, con el total de lo contado creciendo debajo.
+// 1) Conteo — el arqueo, de una de dos formas —el cajero elige; el turno de compras arranca en
+//    monto total porque no maneja caja de ventas—: por billetes (cuántos hay de cada
+//    denominación; las monedas van por monto) más cuánto se recibió por cada método de pago
+//    distinto al efectivo, o por monto total: solo el efectivo entregado y un único monto de
+//    transferencias. El total de lo contado crece debajo.
 // 2) Balance — base + ventas (todos los métodos, con desglose) − gastos − entregas de dinero
 //    hechas durante el turno = esperado, comparado
 //    contra lo contado, partido en efectivo y otros métodos para ver dónde está la diferencia:
@@ -52,6 +54,9 @@ export function ShiftCloseWizard() {
   const [cashAmount, setCashAmount] = React.useState('');
   // Modo elegido a mano; null = el que le toca al tipo de turno (se resuelve al cargarlo).
   const [chosenMode, setChosenMode] = React.useState(null);
+  // Las transferencias como un solo monto (modo "Monto total"), canónico. null = sin tocar: vale
+  // lo que el sistema registró como no efectivo (se deriva del balance).
+  const [nonCashAmount, setNonCashAmount] = React.useState(null);
   const [received, setReceived] = React.useState({});
   const [notes, setNotes] = React.useState('');
   const [closed, setClosed] = React.useState(null); // detalle devuelto por el cierre → éxito
@@ -104,7 +109,12 @@ export function ShiftCloseWizard() {
 
   const sum = (rows) => rows.reduce((acc, r) => acc + r.amount, 0);
   const cashTotal = byTotal ? Number(cashAmount) || 0 : sum(cashRows);
-  const methodsTotal = sum(methodRows);
+  // En monto total arranca con lo que el sistema registró como no efectivo; el cajero confirma
+  // contra sus reportes y corrige.
+  const nonCashRaw = nonCashAmount ?? (balance ? String(Number(balance.non_cash?.expected) || 0) : '');
+  const methodsTotal = byTotal ? Number(nonCashRaw) || 0 : sum(methodRows);
+  // Etiqueta de lo no efectivo según el modo: un solo monto de transferencias o la suma por método.
+  const nonCashLabel = byTotal ? 'Transferencias' : 'Otros métodos';
   const countedNumber = cashTotal + methodsTotal;
 
   // El arqueo empieza cuando se cuenta el efectivo: contar es un acto, no un campo en blanco.
@@ -129,22 +139,22 @@ export function ShiftCloseWizard() {
     setSaving(true);
     setErr(null);
     try {
-      // Del efectivo viaja solo lo del modo activo: por billetes, la CANTIDAD de cada
-      // denominación (el monto lo multiplica el backend) y el monto de las monedas; por monto
-      // total, ese único monto. Mandar los dos es un error de validación.
-      const cashPayload = byTotal
-        ? { cash_amount: cashTotal }
+      // Viaja solo lo del modo activo. Por billetes: la CANTIDAD de cada denominación (el monto
+      // lo multiplica el backend), el monto de las monedas y, de cada otro método, el monto
+      // recibido. Por monto total: el efectivo y las transferencias como dos montos, sin
+      // `method_count`. Mezclar los dos modos es un error de validación.
+      const countPayload = byTotal
+        ? { cash_amount: cashTotal, non_cash_amount: methodsTotal }
         : {
           cash_count: cashRows
             .filter((r) => r.amount > 0)
             .map((r) => (r.unit == null ? { code: r.code, amount: r.amount } : { code: r.code, quantity: r.quantity })),
+          method_count: methodRows
+            .filter((r) => r.amount > 0)
+            .map((r) => ({ payment_method: r.payment_method, amount: r.amount })),
         };
       const detail = await api.closeShift(shiftId, {
-        ...cashPayload,
-        // De cada otro método, el monto recibido.
-        method_count: methodRows
-          .filter((r) => r.amount > 0)
-          .map((r) => ({ payment_method: r.payment_method, amount: r.amount })),
+        ...countPayload,
         notes: notes.trim() || undefined,
       });
       setClosed(detail);
@@ -211,7 +221,7 @@ export function ShiftCloseWizard() {
   const countedRows = (
     <ul className={t.methods}>
       <li><span>Efectivo{byTotal ? ' (monto total)' : ''}</span><span>{shiftMoney(cashTotal)}</span></li>
-      {methodRows.length > 0 && <li><span>Otros métodos</span><span>{shiftMoney(methodsTotal)}</span></li>}
+      {(byTotal || methodRows.length > 0) && <li><span>{nonCashLabel}</span><span>{shiftMoney(methodsTotal)}</span></li>}
     </ul>
   );
 
@@ -265,9 +275,17 @@ export function ShiftCloseWizard() {
                   </div>
                   <p className={t.helper}>{CASH_MODES.find((m) => m.id === cashMode)?.hint}</p>
                   {byTotal ? (
-                    <MoneyInput label="Efectivo entregado" icon="fas fa-dollar-sign" placeholder="0"
-                      className={t.totalField} wrapClassName={t.totalWrap} autoFocus
-                      value={cashAmount} onChange={setCashAmount} />
+                    // Monto total: solo dos campos, el efectivo y las transferencias (todo lo que
+                    // no es efectivo, en un solo monto). No se pregunta método por método.
+                    <>
+                      <MoneyInput label="Efectivo entregado" icon="fas fa-dollar-sign" placeholder="0"
+                        className={t.totalField} wrapClassName={t.totalWrap} autoFocus
+                        value={cashAmount} onChange={setCashAmount} />
+                      <MoneyInput label="Transferencias" icon="fas fa-building-columns" placeholder="0"
+                        className={t.totalField} wrapClassName={t.totalWrap}
+                        hint={`Registrado: ${shiftMoney(expectedNonCash)}. Confirma contra tus reportes y corrige si no coincide.`}
+                        value={nonCashRaw} onChange={setNonCashAmount} />
+                    </>
                   ) : (
                     <ul className={t.countRows}>
                       {cashRows.map((r) => (
@@ -290,7 +308,9 @@ export function ShiftCloseWizard() {
                   )}
                 </section>
 
-                {methodRows.length > 0 && (
+                {/* Por billetes: un monto por cada método distinto al efectivo. En monto total no
+                    se muestra: las transferencias van en un solo campo, arriba. */}
+                {!byTotal && methodRows.length > 0 && (
                   <section className={t.count}>
                     <header className={t.countHead}>
                       <span>Otros métodos de pago</span>
@@ -318,8 +338,8 @@ export function ShiftCloseWizard() {
 
                 <div className={t.summary}>
                   <div><span>{byTotal ? 'Efectivo entregado' : 'Efectivo contado'}</span><strong>{shiftMoney(cashTotal)}</strong></div>
-                  {methodRows.length > 0 && (
-                    <div><span>Otros métodos</span><strong>{shiftMoney(methodsTotal)}</strong></div>
+                  {(byTotal || methodRows.length > 0) && (
+                    <div><span>{nonCashLabel}</span><strong>{shiftMoney(methodsTotal)}</strong></div>
                   )}
                   <div className={t.summaryTotal}>
                     <span>Total recibido</span>
@@ -377,8 +397,8 @@ export function ShiftCloseWizard() {
                     el efectivo; si está en un método, es el reporte del datáfono o de la app. */}
                 <CompareTable rows={[
                   { label: 'Efectivo', expected: expectedCash, counted: cashTotal },
-                  ...(methodRows.length > 0 || expectedNonCash > 0
-                    ? [{ label: 'Otros métodos', expected: expectedNonCash, counted: methodsTotal }]
+                  ...(byTotal || methodRows.length > 0 || expectedNonCash > 0
+                    ? [{ label: nonCashLabel, expected: expectedNonCash, counted: methodsTotal }]
                     : []),
                 ]} />
               </>

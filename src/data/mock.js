@@ -3371,7 +3371,9 @@ export const mockShiftClosingCounts = [
 // multiplica por el valor del catálogo (el cliente solo dice cuántos hay), las monedas y los
 // métodos van por monto, y los renglones en cero no se guardan.
 // El efectivo también puede llegar como un solo monto (`cash_amount`, excluyente con
-// `cash_count`): queda como un único renglón `cash_total`, sin valor unitario ni cantidad.
+// `cash_count`): queda como un único renglón `cash_total`, sin valor unitario ni cantidad. Lo
+// no efectivo, igual: un solo monto (`non_cash_amount`, excluyente con `method_count`) queda
+// como el renglón `non_cash_total`.
 function shiftClosingCountRows(body) {
   const rows = [];
   if (body?.cash_amount !== undefined) {
@@ -3387,6 +3389,11 @@ function shiftClosingCountRows(body) {
       if (amount <= 0) return;
       rows.push({ kind: 'CASH', code: d.code, label: d.label, unit_value: d.value, quantity, amount: amount.toFixed(2) });
     });
+  }
+  if (body?.non_cash_amount !== undefined) {
+    const amount = Number(body.non_cash_amount) || 0;
+    if (amount > 0) rows.push({ kind: 'METHOD', code: 'non_cash_total', label: 'Transferencias (monto total)', unit_value: null, quantity: null, amount: amount.toFixed(2) });
+    return rows;
   }
   new Map((body?.method_count || []).map((m) => [m.payment_method, Number(m.amount) || 0]))
     .forEach((amount, id) => {
@@ -3593,8 +3600,13 @@ function resolveShiftsMock(path, query, { method = 'GET', body } = {}) {
       e.status = 422;
       throw e;
     }
+    if (body?.non_cash_amount !== undefined && body?.method_count !== undefined) {
+      const e = new Error('No se puede mandar lo no efectivo por método y como monto total a la vez');
+      e.status = 422;
+      throw e;
+    }
     const hasCount = counts.length > 0 || body?.cash_count !== undefined || body?.cash_amount !== undefined
-      || body?.method_count !== undefined;
+      || body?.method_count !== undefined || body?.non_cash_amount !== undefined;
     const counted = hasCount ? shiftCountTotal(counts) : Number(body?.counted_amount || 0);
     const difference = counted - Number(balance.expected_amount);
     if (difference !== 0) {
